@@ -1,0 +1,14 @@
+{
+  "name": "qr-repair-tool",
+  "version": "0.5.0",
+  "private": true,
+  "description": "Single-file QR damage repair experiment with a testable core.",
+  "scripts": {
+    "build": "python build.py",
+    "test": "node --test tests/*.test.js",
+    "generate": "node tools/generate-qr.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

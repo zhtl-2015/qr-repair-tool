@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>二维码损坏修复实验台</title>
+<style>
+  :root {
+    --bg: #0b1220;
+    --panel: #141e33;
+    --panel-2: #1a2742;
+    --border: #2a3a5c;
+    --text: #e6edf7;
+    --muted: #9fb0c8;
+    --accent: #34d399;
+    --accent-2: #22c55e;
+    --danger: #f87171;
+    --warn: #fbbf24;
+    --blue: #60a5fa;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: radial-gradient(1200px 600px at 10% -10%, #14233f 0%, var(--bg) 55%);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, "Microsoft YaHei", sans-serif;
+  }
+  .app { max-width: 1500px; margin: 0 auto; padding: 18px 20px 30px; }
+  header { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+  header h1 { margin: 0; font-size: 22px; letter-spacing: .02em; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; background: rgba(52,211,153,.12); color: var(--accent); border: 1px solid rgba(52,211,153,.35); font-size: 12px; }
+  main { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(330px, .8fr); gap: 16px; align-items: start; }
+  @media (max-width: 1050px) { main { grid-template-columns: 1fr; } }
+  .panel {
+    background: linear-gradient(180deg, rgba(255,255,255,.02), transparent), var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 12px 14px;
+    margin-bottom: 12px;
+  }
+  .panel h2 { margin: 0 0 8px; font-size: 14px; color: #cfe0f7; font-weight: 650; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  button, .filebtn {
+    border: 1px solid #35507d;
+    background: #172744;
+    color: var(--text);
+    border-radius: 9px;
+    padding: 7px 11px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: .15s;
+    font-family: inherit;
+  }
+  button:hover, .filebtn:hover { background: #1e355a; border-color: #4b6fa8; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.primary { background: linear-gradient(180deg, #059669, #047857); border-color: #10b981; font-weight: 650; }
+  button.primary:hover { background: linear-gradient(180deg, #10b981, #059669); }
+  button.danger { border-color: #7f1d1d; background: #3b1515; }
+  button.danger:hover { background: #4c1d1d; }
+  .filebtn { position: relative; overflow: hidden; }
+  .filebtn.disabled { opacity: .45; cursor: not-allowed; pointer-events: none; }
+  .filebtn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .zoom { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--muted); font-size: 12px; }
+  .zoom button { padding: 4px 9px; }
+  #canvasWrap {
+    background: #fff;
+    border: 1px solid #2a3a5c;
+    border-radius: 12px;
+    overflow: auto;
+    max-height: 80vh;
+    min-height: 260px;
+    position: relative;
+  }
+  #canvas { display: block; cursor: crosshair; touch-action: none; user-select: none; }
+  .empty-state {
+    position: absolute; inset: 0; z-index: 2;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    background: radial-gradient(600px 320px at 50% 30%, #f8fafc 0%, #e7edf6 60%, #dce5f1 100%);
+    color: #334155; text-align: center; padding: 24px;
+  }
+  #canvasWrap.has-image .empty-state { display: none; }
+  .empty-state .small { color: #475569; }
+  .drop-overlay {
+    position: absolute; inset: 0; z-index: 3; display: none;
+    align-items: center; justify-content: center; text-align: center;
+    background: rgba(15,118,110,.82); border: 3px dashed #99f6e4; border-radius: 12px;
+    color: #ecfeff; font-size: 18px; font-weight: 700; pointer-events: none;
+  }
+  #canvasWrap.drop-active .drop-overlay { display: flex; }
+  .filebtn.big { padding: 14px 26px; font-size: 17px; font-weight: 650; background: #0f766e; border-color: #0d9488; }
+  .filebtn.big:hover { background: #0d9488; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--muted); font-size: 12px; margin-top: 10px; line-height: 1.7; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; vertical-align: 0; margin-right: 4px; }
+  .dot.black { background: #111; border: 1px solid #000; }
+  .dot.white { background: #fff; border: 1px solid #93a4bd; }
+  .dot.damage { background: rgba(239,68,68,.35); border: 1px solid #ef4444; border-radius: 2px; }
+  .dot.hover { background: transparent; border: 2px solid #3b82f6; }
+  .guide {
+    margin-bottom: 14px; border: 1px solid var(--border); border-radius: 14px;
+    background: linear-gradient(180deg, rgba(255,255,255,.025), transparent), var(--panel);
+    padding: 4px 12px;
+  }
+  .guide details { border-top: 1px solid rgba(42,58,92,.75); }
+  .guide details:first-child { border-top: 0; }
+  .guide summary {
+    cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px;
+    padding: 9px 2px; color: #dbe7f7; font-size: 13px; font-weight: 650;
+  }
+  .guide summary::-webkit-details-marker { display: none; }
+  .guide summary::before { content: '▸'; color: var(--accent); width: 12px; flex: none; }
+  .guide details[open] summary::before { content: '▾'; }
+  .guide-tag {
+    display: inline-block; margin-left: 2px; padding: 1px 6px; border-radius: 999px;
+    background: rgba(96,165,250,.12); color: #93c5fd; border: 1px solid rgba(96,165,250,.28);
+    font-size: 11px; font-weight: 500;
+  }
+  .guide-body {
+    padding: 0 4px 10px 22px; color: var(--muted); font-size: 12.5px; line-height: 1.75;
+  }
+  .guide-body ol, .guide-body ul { margin: 4px 0; padding-left: 19px; }
+  .guide-body li { margin: 3px 0; }
+  .guide-body b { color: #dbe7f7; font-weight: 600; }
+  .guide-body code { font-size: 11.5px; }
+  .guide-warn { color: #fbbf24; }
+  .mode-row { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 6px; }
+  label { font-size: 13px; line-height: 1.65; }
+  label input[type=radio], label input[type=checkbox] { accent-color: var(--accent-2); vertical-align: -1px; margin-right: 5px; }
+  input[type=range] { width: 150px; accent-color: var(--accent-2); vertical-align: middle; }
+  select {
+    background: #0f1b31; color: var(--text); border: 1px solid #35507d; border-radius: 7px;
+    padding: 4px 7px; font-family: inherit; font-size: 13px;
+  }
+  input[type=text] {
+    background: #0f1b31; color: var(--text); border: 1px solid #35507d; border-radius: 7px;
+    padding: 4px 7px; font-family: inherit; font-size: 13px; width: 170px;
+  }
+  #candidateSelect { max-width: 100%; min-width: 190px; }
+  #out .candidate { color: #dbe7f7; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+  .muted { color: var(--muted); }
+  #info { color: var(--muted); font-size: 12px; margin-top: 8px; min-height: 18px; }
+  #status {
+    margin-top: 10px; padding: 8px 10px; border-radius: 9px; font-size: 13px;
+    background: #101b30; border: 1px solid #2a3a5c; color: var(--muted); line-height: 1.55;
+  }
+  .candidate-banner {
+    margin: 8px 0; padding: 9px 10px; border-radius: 9px; font-size: 12.5px; line-height: 1.65;
+    color: #fde68a; border: 1px solid #854d0e; background: #2a1e0a;
+  }
+  .candidate-banner b { color: #fff7cc; }
+  .candidate-select-hint {
+    margin: -2px 0 8px; padding: 7px 9px; border-radius: 8px; font-size: 12.5px; line-height: 1.6;
+    color: #bfdbfe; border: 1px solid rgba(96,165,250,.35); background: rgba(96,165,250,.12);
+  }
+  #status.ok { color: #b7f7d8; border-color: #166534; background: #0c2a20; }
+  #status.warn { color: #fde68a; border-color: #854d0e; background: #2a1e0a; }
+  #status.err { color: #fecaca; border-color: #7f1d1d; background: #2a1010; }
+  .progress-box { margin-top: 12px; }
+  .progress-top { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 12px; }
+  .progress-track { height: 9px; margin: 6px 0; overflow: hidden; border: 1px solid #2a3a5c; border-radius: 999px; background: #0c1628; }
+  #progressFill { width: 0; height: 100%; background: linear-gradient(90deg, #0ea5e9, #34d399); transition: width .12s linear; }
+  #progressMeta { min-height: 17px; }
+  #progressLog {
+    margin: 8px 0 0; padding: 8px; max-height: 180px; overflow: auto;
+    border: 1px solid #233454; border-radius: 8px; background: #0c1628;
+    color: #b9c9e0; font-size: 11.5px; line-height: 1.55; white-space: pre-wrap;
+  }
+  #progressLog:empty { display: none; }
+  pre#out {
+    margin: 0; white-space: pre-wrap; word-break: break-all;
+    font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+    font-size: 12.5px; line-height: 1.6; color: #dbe7f7;
+    max-height: 340px; overflow: auto;
+  }
+  #preview { width: 100%; max-width: 320px; aspect-ratio: 1/1; background: #fff; border-radius: 10px; border: 1px solid #2a3a5c; display: block; }
+  #previewNote { color: var(--muted); font-size: 12px; margin-top: 8px; line-height: 1.6; }
+  .small { font-size: 12px; color: var(--muted); }
+  code { background: #0c1628; border: 1px solid #233454; border-radius: 4px; padding: 1px 4px; color: #cbd5e1; }
+  .footer { color: #6f819d; font-size: 11px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>二维码损坏修复实验台</h1>
+    <span class="badge">本地计算 · 不联网访问网址</span>
+    <span class="sub">网格定位 · 手动标记 · RS 错误+擦除联合译码 · 可选穷举</span>
+  </header>
+
+  <section class="guide" aria-label="使用说明">
+    <details open>
+      <summary>操作步骤 <span class="guide-tag">先看这里</span></summary>
+      <div class="guide-body">
+        <ol>
+          <li><b>选择图片</b>：点击页面中央的“选择二维码图片”，或工具栏里的“换一张图”；也可以把图片文件直接拖进页面。图片只在本地处理。</li>
+          <li><b>定位并标注损坏</b>：选图后先检查网格；需要时点“自动识别取景框”或调整黑白阈值。点“自动标记损坏”标记白色/褪色区域，再选择“标记损坏（点击/拖动涂抹）”手动涂红损坏格，或选择“标记损坏（拖动矩形框选）”一次框选整块矩形区域。标注请以每个小格子（模块）为单位，尽量准确到实际损坏的黑/白格，不要大面积随意框选；误标可以用右键清除。</li>
+          <li><b>开始恢复</b>：点击“开始识别 / 递进修复”。进度、阶段、候选文本会实时刷新；搜索太久可以点“取消”。即使已经出现候选，程序也会继续穷举后续阶段；请先调整筛选确认是否为需要的结果，确认后可先采用/下载再点“取消”，否则继续等待。搜索进行中二维码标注会锁定，取消或完成后再修改。format bits 读不出来时，保持“format bits 无法读取时穷举 ECL/mask”开启。</li>
+          <li><b>选择候选并筛选</b>：在“结果”里查看候选文本；相同扫码文本的候选会合并，不重复显示。默认已开启“去掉不可打印/控制字符”和“原始 mask 匹配”；可按需再开启纯 ASCII、合法 http(s) URL 或文本包含。多个规则同时开启时取交集。</li>
+          <li><b>预览与下载</b>：如果筛选出多个结果，页面会提示可用“修复后的二维码”框里的“选择结果”下拉框切换候选；用“预览/下载使用原图 mask”决定重生成时使用原图 mask 还是生成器最优 mask，再“采用当前预览”或“下载 PNG”。</li>
+        </ol>
+      </div>
+    </details>
+
+    <details>
+      <summary>原理简介</summary>
+      <div class="guide-body">
+        <ul>
+          <li><b>RS 与擦除</b>：二维码数据按 Reed-Solomon 分块。一个码字有 8 位；只要其中一位被标成损坏，当前实现就把整个码字当作“已知擦除”。已知擦除消耗 1 个 ECC 码字，未标注的未知错误消耗 2 个。</li>
+          <li><b>联合译码</b>：同一块里如果满足 <code>e + 2t ≤ ECC</code>（e 个已知擦除、t 个未知错误），可以在不知道 t 个错误位置的情况下恢复。</li>
+          <li><b>递进搜索</b>：先尝试联合解码；容量不够时，优先猜测部分已知码字里最少的未知位（<code>2^k</code> 个候选）；最后才做完整自由码字枚举。完整枚举还有一层整字节 256 回退。</li>
+          <li><b>填充字节</b>：QR 数据尾部通常用 <code>0xEC / 0x11</code> 交替填充。勾选“用 QR 填充字节约束”后，程序会从能解码的数据块推断填充起点，把这些已知字节当作额外约束，减少擦除和枚举量。</li>
+          <li><b>format bits</b>：正常先从两份格式位读取 ECC 等级和 mask。一般情况程序会根据能否解码自动判断是否需要穷举：读不出来时才自动尝试 4 种 ECC × 8 种 mask。若无法正确恢复，也可以手动勾选“直接穷举 format bits”，不管格式位是否可读都先尝试全部 32 组；时间会明显增加，可能约为 32 倍。穷举格式时“原图 mask”不可信，mask 匹配规则会自动忽略。</li>
+          <li><b>mask 启发式</b>：候选重生成时会比较 8 个 mask 的罚分，并优先显示与原图 mask 相同的候选。这个规则假设原图使用了标准的最小罚分 mask；被强制或非最优 mask 生成的原图，即使内容完全正确也会被它隐藏。</li>
+        </ul>
+      </div>
+    </details>
+
+    <details>
+      <summary>无法恢复、无结果或时间太长怎么办</summary>
+      <div class="guide-body">
+        <p class="guide-warn"><b>最重要：尽量准确地标注损坏区域</b></p>
+        <ul>
+          <li>标注尽量准确到每一个黑/白块。标注范围比真实损坏区域小，可能无法快速恢复出正确结果；标注区域过大，会让搜索空间指数级增长，恢复时间可能变得极长。</li>
+          <li>如果不确定某部分是否真的损坏，优先把它标为损坏，而不是漏标。</li>
+          <li>如果恢复失败或时间过长，重新检查标注区域；可以反复测试不同标注范围下的恢复，可能找到正确结果。</li>
+          <li>某个阶段已经出现候选，不代表程序可以停止：它还会继续穷举后续阶段。请先用筛选确认候选；确认是目标结果可以停止，否则请继续等待。</li>
+        </ul>
+        <p><b>没有结果 / 无法恢复</b></p>
+        <ul>
+          <li>先确认损坏区域是否标得准确：漏标会让损坏码字变成“未知错误”，消耗更多 ECC；把完好区域误标为损坏也会消耗擦除容量。灰色、黑色划痕等不会自动标记的区域，需要手动涂红。</li>
+          <li>检查筛选条件：先关闭文本、ASCII、网址、可打印字符和 mask 规则，看真实候选是否被过滤掉。界面提示“仅因 mask 规则被隐藏”时，原图很可能使用了非最优/强制 mask，关闭 mask 规则即可。</li>
+          <li>重新检查取景框和黑白阈值；必要时点“按当前网格识别黑白”或直接编辑个别黑白格。</li>
+          <li>尝试开启“用 QR 填充字节 <code>0xEC/0x11</code> 约束”和“format bits 无法读取时穷举 ECL/mask”。如果仍无法恢复，可以再尝试开启“直接穷举 format bits”，但会让每次分析尝试全部 32 组格式，时间会明显增加。</li>
+          <li>确认没有把大量完好区域误标为损坏；程序不再限制搜索总量，会一直按阶段尝试，时间太长可以取消。</li>
+        </ul>
+        <p><b>无结果但内容看起来是对的</b></p>
+        <ul>
+          <li>优先检查是否开启了 mask 规则或文本/ASCII/URL 规则；有时载荷完全正确，只是 mask 不是原图的最优 mask。</li>
+          <li>关闭规则后仍然无候选，再按上面的顺序检查损坏标记和搜索参数。</li>
+        </ul>
+        <p><b>恢复时间太长</b></p>
+        <ul>
+          <li>点“取消”会停止后台 Worker，并保留已经找到的候选；也可以直接关闭页面。</li>
+          <li>减少误标区域、只标记真正损坏的格子，通常比盲目等待更有效；也可以关闭 format bits 穷举，避免额外尝试。</li>
+          <li>开启填充字节约束通常会减少自由码字；筛选规则只影响显示，不会加快或减慢搜索。</li>
+          <li>format bits 自动穷举通常只在格式位无法读取时触发；如果手动开启“直接穷举 format bits”，即使格式位可读也会尝试全部 32 组，时间会明显增加。</li>
+        </ul>
+        <p><b>多个候选 / 不确定哪个正确</b></p>
+        <ul>
+          <li>二维码没有通用载荷校验和；超出 ECC 容量后可能产生多个结构合法的候选。用候选文本、mask 匹配规则和筛选条件交叉确认。</li>
+          <li>如果原图是标准生成器按最小罚分选 mask，mask 匹配通常是一个有用但非绝对的线索。</li>
+        </ul>
+      </div>
+    </details>
+  </section>
+
+  <main>
+    <section>
+      <div class="toolbar">
+        <button id="btnAutoGrid">自动识别取景框</button>
+        <button id="btnAutoBits">按当前网格识别黑白</button>
+        <button id="btnAutoDamage">自动标记损坏</button>
+        <button id="btnClearDamage" class="danger">清除损坏标记</button>
+        <button id="btnReset">重置</button>
+        <label class="filebtn">换一张图<input id="fileInput" type="file" accept="image/*"></label>
+        <span class="zoom">
+          缩放
+          <button id="zoomOut">−</button>
+          <span id="zoomLabel">100%</span>
+          <button id="zoomIn">+</button>
+        </span>
+      </div>
+      <div id="canvasWrap">
+        <canvas id="canvas"></canvas>
+        <div id="emptyState" class="empty-state">
+          <label class="filebtn big" for="fileInput">选择二维码图片</label>
+          <div class="small">支持 PNG / JPG / WebP / SVG；也可以把图片文件直接拖进页面。图片只在本地处理，不会上传。</div>
+        </div>
+        <div id="dropOverlay" class="drop-overlay">松开以加载二维码图片</div>
+      </div>
+      <div class="legend">
+        <span><span class="dot black"></span>识别/修正为深色</span>
+        <span><span class="dot white"></span>识别/修正为浅色</span>
+        <span><span class="dot damage"></span>标记为损坏（未知）</span>
+        <span><span class="dot hover"></span>当前悬停格</span>
+      </div>
+      <div id="info"></div>
+    </section>
+
+    <aside>
+      <div class="panel">
+        <h2>1. 鼠标模式</h2>
+        <div class="mode-row">
+          <label><input type="radio" name="mode" value="toggle" checked> 编辑黑白（点击切换）</label>
+          <label><input type="radio" name="mode" value="damage"> 标记损坏（点击/拖动涂抹）</label>
+          <label><input type="radio" name="mode" value="rect"> 标记损坏（拖动矩形框选）</label>
+        </div>
+        <div class="small">右键单击任意格可清除该格的损坏标记。</div>
+      </div>
+
+      <div class="panel">
+        <h2>2. 识别与枚举参数</h2>
+        <div class="row">
+          <label>黑白阈值 <input id="thr" type="range" min="20" max="160" value="80"> <span id="thrVal">80</span></label>
+        </div>
+        <div class="row">
+          <label><input id="inferPadding" type="checkbox"> 用 QR 填充字节 <code>0xEC/0x11</code> 约束减少枚举（实验）</label>
+        </div>
+        <div class="row">
+          <label><input id="bruteForceFormat" type="checkbox" checked> format bits 无法读取时穷举 ECL/mask（实验）</label>
+        </div>
+        <div class="row">
+          <label><input id="forceFormatBrute" type="checkbox"> 直接穷举 format bits（不管是否可读，先尝试全部 32 组；较慢）</label>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>3. 修复</h2>
+        <button id="btnDecode" class="primary">开始识别 / 递进修复</button>
+        <button id="btnCancel" disabled>取消</button>
+        <div id="status">尚未运行。加载图片并手动标记损坏区域后点击上面的按钮。</div>
+        <div class="progress-box">
+          <div class="progress-top">
+            <span id="progressStage">阶段：尚未开始</span>
+            <span id="progressPercent">0%</span>
+          </div>
+          <div class="progress-track"><div id="progressFill"></div></div>
+          <div id="progressMeta" class="small"></div>
+          <div id="estimate" class="small">预估计算量（最坏情况）：—</div>
+          <pre id="progressLog"></pre>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>结果</h2>
+        <div class="row">
+          <label>筛选文本（包含） <input id="filterText" type="text" placeholder="例如 https://"></label>
+        </div>
+        <div class="row">
+          <label><input id="filterPrintable" type="checkbox" checked> 去掉不可打印/控制字符</label>
+          <label><input id="filterAscii" type="checkbox"> 只保留纯 ASCII</label>
+          <label><input id="filterUrl" type="checkbox"> 只保留合法 http(s) URL</label>
+        </div>
+        <div class="row">
+          <label><input id="filterMask" type="checkbox" checked> 只看：重生成最优 mask = 原图 mask</label>
+        </div>
+        <div class="small">多个规则同时开启时取交集；搜索中或完成后都可以修改。format bits 穷举时 mask 规则自动忽略。</div>
+        <div id="candidateBanner" class="candidate-banner" style="display:none"></div>
+        <pre id="out">尚未运行。</pre>
+      </div>
+
+      <div class="panel">
+        <h2>修复后的二维码</h2>
+        <div class="row" id="candidateRow" style="display:none">
+          <label>选择结果 <select id="candidateSelect" disabled></select></label>
+        </div>
+        <div id="candidateSelectHint" class="candidate-select-hint" style="display:none">
+          当前筛选有多个结果，可以用上面的下拉框切换要查看的修复二维码。
+        </div>
+        <div class="row">
+          <label><input id="previewOriginalMask" type="checkbox"> 预览/下载使用原图 mask（默认用生成器最优 mask）</label>
+        </div>
+        <canvas id="preview" width="320" height="320"></canvas>
+        <div id="previewNote">成功解码后，这里会渲染一个去掉网格的干净二维码（含右下角 alignment 定位图案）。</div>
+        <div class="row" style="margin-top:10px">
+          <button id="btnAdopt" disabled>采用当前预览</button>
+          <button id="btnDownload" disabled>下载 PNG</button>
+        </div>
+      </div>
+
+      <div class="footer">所有计算都在本页完成；程序不会请求或打开解码出的网址。</div>
+    </aside>
+  </main>
+</div>
+
+<script>
+//__CORE__
+</script>
+<script>
+//__APP__
+</script>
+<script id="qr-worker-source" type="text/plain">
+//__WORKER__
+</script>
+</body>
+</html>
